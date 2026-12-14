@@ -35,7 +35,7 @@ interface AppContextType {
   toggleAccountStatus: (userId: string) => void;
   resetUserPassword: (userId: string, newPassword: string) => { success: boolean; message: string };
   addPetugasAccount: (data: { username: string; name: string; division: string; password: string }) => { success: boolean; message: string };
-  addStaffAccount: (data: { username: string; name: string; division: string; password: string; role: 'petugas' | 'pembina' }) => { success: boolean; message: string };
+  addStaffAccount: (data: { username: string; name: string; division: string; password: string; role: StaffRole }) => { success: boolean; message: string };
   updateAccountProfile: (userId: string, data: { name: string; division?: string }) => { success: boolean; message: string };
   deleteAccount: (userId: string) => { success: boolean; message: string };
   sendReportToPembina: (title: string, summary: string) => { success: boolean; message: string };
@@ -202,7 +202,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (!account.isActive) {
-      showToast('Akun ini sedang dinonaktifkan oleh Admin atau Pembina OSIS.');
+      showToast('Akun ini sedang diblokir atau dinonaktifkan oleh Admin / Pembina OSIS.');
       return false;
     }
 
@@ -262,8 +262,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const target = accounts.find(acc => acc.id === userId);
     if (!target) return;
 
-    if (target.role !== 'petugas') {
-      showToast('Hanya akun Petugas OSIS yang dapat dinonaktifkan.');
+    const isSelf =
+      target.id === session.id ||
+      target.username.toLowerCase() === session.username?.toLowerCase();
+
+    if (isSelf) {
+      showToast('Anda tidak dapat memblokir akun yang sedang Anda gunakan.');
+      return;
+    }
+
+    if (session.role === 'pembina' && target.role !== 'petugas') {
+      showToast('Pembina hanya dapat menonaktifkan akun Petugas OSIS.');
+      return;
+    }
+
+    if (
+      target.role === 'admin' &&
+      target.isActive &&
+      accounts.filter(a => a.role === 'admin' && a.isActive).length <= 1
+    ) {
+      showToast('Minimal harus ada satu akun Admin OSIS yang aktif.');
       return;
     }
 
@@ -273,8 +291,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     showToast(
       nextActive
-        ? `Akun petugas ${target.name} telah diaktifkan kembali.`
-        : `Akun petugas ${target.name} telah dinonaktifkan.`
+        ? `Blokir akun ${target.name} (@${target.username}) telah dibuka.`
+        : `Akun ${target.name} (@${target.username}) telah diblokir.`
     );
   };
 
@@ -302,13 +320,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     name: string;
     division: string;
     password: string;
-    role: 'petugas' | 'pembina';
+    role: StaffRole;
   }) => {
     if (session.role !== 'admin' && session.role !== 'pembina') {
       return { success: false, message: 'Anda tidak memiliki izin.' };
     }
-    if (data.role === 'pembina' && session.role !== 'admin') {
-      return { success: false, message: 'Hanya Admin OSIS yang dapat menambahkan akun Pembina.' };
+    if (data.role !== 'petugas' && session.role !== 'admin') {
+      return { success: false, message: 'Hanya Admin OSIS yang dapat menambahkan akun peran ini.' };
     }
     const cleanUsername = data.username.trim().toLowerCase();
     if (!cleanUsername || !data.name.trim()) {
@@ -321,8 +339,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { success: false, message: 'Username sudah digunakan.' };
     }
 
-    const prefix = data.role === 'pembina' ? 'usr-pembina' : 'usr-petugas';
-    const defaultDiv = data.role === 'pembina' ? 'Pembina OSIS' : 'Sekbid OSIS';
+    const prefix =
+      data.role === 'admin'
+        ? 'usr-admin'
+        : data.role === 'pembina'
+          ? 'usr-pembina'
+          : 'usr-petugas';
+    const defaultDiv =
+      data.role === 'admin'
+        ? 'Admin OSIS'
+        : data.role === 'pembina'
+          ? 'Pembina OSIS'
+          : 'Sekbid OSIS';
 
     const newAccount: UserAccount = {
       id: `${prefix}-${Date.now()}`,
@@ -336,7 +364,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     setAccounts(prev => [...prev, newAccount]);
-    const roleLabel = data.role === 'pembina' ? 'Pembina OSIS' : 'Petugas OSIS';
+    const roleLabel =
+      data.role === 'admin'
+        ? 'Admin OSIS'
+        : data.role === 'pembina'
+          ? 'Pembina OSIS'
+          : 'Petugas OSIS';
     showToast(`Akun ${roleLabel} (${newAccount.name}) berhasil ditambahkan!`);
     return { success: true, message: `Akun ${roleLabel} berhasil ditambahkan.` };
   };

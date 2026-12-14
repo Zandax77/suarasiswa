@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { UserAccount } from '../types';
+import { StaffRole, UserAccount } from '../types';
 import {
   Users,
   UserPlus,
@@ -14,7 +14,8 @@ import {
   RotateCcw,
   Trash2,
   AlertTriangle,
-  Pencil
+  Pencil,
+  Ban
 } from 'lucide-react';
 
 export default function UserManagementPanel() {
@@ -28,9 +29,9 @@ export default function UserManagementPanel() {
     deleteAccount
   } = useApp();
 
-  // Add Staff (Petugas / Pembina) modal state
+  // Add Staff (Petugas / Pembina / Admin) modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
-  const [newRole, setNewRole] = useState<'petugas' | 'pembina'>('petugas');
+  const [newRole, setNewRole] = useState<StaffRole>('petugas');
   const [newName, setNewName] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newDivision, setNewDivision] = useState('');
@@ -68,10 +69,16 @@ export default function UserManagementPanel() {
     setAddModalOpen(true);
   };
 
-  const handleRoleSwitch = (role: 'petugas' | 'pembina') => {
+  const handleRoleSwitch = (role: StaffRole) => {
     setNewRole(role);
-    if (newPassword === 'petugas2026' || newPassword === 'guru2026') {
-      setNewPassword(role === 'pembina' ? 'guru2026' : 'petugas2026');
+    if (
+      newPassword === 'petugas2026' ||
+      newPassword === 'guru2026' ||
+      newPassword === 'osis2026'
+    ) {
+      setNewPassword(
+        role === 'admin' ? 'osis2026' : role === 'pembina' ? 'guru2026' : 'petugas2026'
+      );
     }
   };
 
@@ -179,7 +186,7 @@ export default function UserManagementPanel() {
             <h2 className="text-lg sm:text-xl font-black text-slate-900">Manajemen Akun & Akses Pengguna</h2>
             <p className="text-xs text-slate-500">
               {isAdmin
-                ? 'Ubah nama akun, tambah akun Petugas OSIS (akses terbatas) atau Pembina OSIS (monitoring & laporan), reset password, nonaktifkan, atau hapus akun.'
+                ? 'Tambah akun baru (Petugas, Pembina, atau Admin), ubah nama, blokir/buka blokir akses, reset password, atau hapus akun.'
                 : 'Nonaktifkan/aktifkan akun petugas OSIS dan reset password pengguna apabila lupa.'}
             </p>
           </div>
@@ -197,6 +204,7 @@ export default function UserManagementPanel() {
         {accounts.map(acc => {
           const isSelf = acc.username.toLowerCase() === session.username?.toLowerCase();
           const isPetugas = acc.role === 'petugas';
+          const canBlock = (isAdmin && !isSelf) || (session.role === 'pembina' && isPetugas);
           const canReset =
             session.role === 'pembina' ||
             (isAdmin && acc.role !== 'pembina');
@@ -237,7 +245,7 @@ export default function UserManagementPanel() {
                         : 'bg-red-100 text-red-700'
                     }`}
                   >
-                    {acc.isActive ? '● Aktif' : '● Nonaktif'}
+                    {acc.isActive ? '● Aktif' : '● Diblokir'}
                   </span>
                 </div>
               </div>
@@ -264,7 +272,7 @@ export default function UserManagementPanel() {
                   </button>
                 )}
 
-                {isPetugas && (
+                {canBlock && (
                   <button
                     type="button"
                     onClick={() => toggleAccountStatus(acc.id)}
@@ -273,14 +281,17 @@ export default function UserManagementPanel() {
                         ? 'bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 border border-amber-200'
                         : 'bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 border border-emerald-200'
                     }`}
+                    title={acc.isActive ? 'Blokir akses login akun ini' : 'Buka blokir akun ini'}
                   >
                     {acc.isActive ? (
                       <>
-                        <UserX className="w-3.5 h-3.5" /> Nonaktifkan
+                        {isAdmin ? <Ban className="w-3.5 h-3.5" /> : <UserX className="w-3.5 h-3.5" />}
+                        {isAdmin ? 'Blokir Akun' : 'Nonaktifkan'}
                       </>
                     ) : (
                       <>
-                        <UserCheck className="w-3.5 h-3.5" /> Aktifkan
+                        <UserCheck className="w-3.5 h-3.5" />
+                        {isAdmin ? 'Buka Blokir' : 'Aktifkan'}
                       </>
                     )}
                   </button>
@@ -325,9 +336,11 @@ export default function UserManagementPanel() {
                     {isAdmin ? 'Tambah Akun Pengurus / Pembina' : 'Tambah Petugas OSIS'}
                   </h3>
                   <p className="text-blue-100 text-xs">
-                    {newRole === 'pembina'
-                      ? 'Akun Pembina untuk monitoring & menerima laporan resmi'
-                      : 'Akun Petugas OSIS akses terbatas khusus pengelolaan aspirasi'}
+                    {newRole === 'admin'
+                      ? 'Akun Admin OSIS dengan akses penuh pengelolaan sistem'
+                      : newRole === 'pembina'
+                        ? 'Akun Pembina untuk monitoring & menerima laporan resmi'
+                        : 'Akun Petugas OSIS akses terbatas khusus pengelolaan aspirasi'}
                   </p>
                 </div>
               </div>
@@ -344,30 +357,42 @@ export default function UserManagementPanel() {
               {isAdmin && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 uppercase mb-1.5">Peran Akun</label>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => handleRoleSwitch('petugas')}
-                      className={`p-3 rounded-2xl border text-left transition-all ${
+                      className={`p-2.5 rounded-2xl border text-left transition-all ${
                         newRole === 'petugas'
                           ? 'bg-amber-50 border-amber-400 text-amber-950 ring-2 ring-amber-400/30'
                           : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                       }`}
                     >
-                      <p className="text-xs font-bold">Petugas OSIS</p>
-                      <p className="text-[10px] opacity-80 mt-0.5">Akses terbatas kelola aspirasi</p>
+                      <p className="text-xs font-bold">Petugas</p>
+                      <p className="text-[10px] opacity-80 mt-0.5 leading-tight">Kelola aspirasi</p>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRoleSwitch('pembina')}
-                      className={`p-3 rounded-2xl border text-left transition-all ${
+                      className={`p-2.5 rounded-2xl border text-left transition-all ${
                         newRole === 'pembina'
                           ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/30'
                           : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                       }`}
                     >
-                      <p className="text-xs font-bold">Pembina OSIS</p>
-                      <p className="text-[10px] opacity-80 mt-0.5">Monitoring & terima laporan</p>
+                      <p className="text-xs font-bold">Pembina</p>
+                      <p className="text-[10px] opacity-80 mt-0.5 leading-tight">Pantau & laporan</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRoleSwitch('admin')}
+                      className={`p-2.5 rounded-2xl border text-left transition-all ${
+                        newRole === 'admin'
+                          ? 'bg-blue-50 border-blue-500 text-blue-950 ring-2 ring-blue-500/30'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <p className="text-xs font-bold">Admin</p>
+                      <p className="text-[10px] opacity-80 mt-0.5 leading-tight">Akses penuh</p>
                     </button>
                   </div>
                 </div>
@@ -380,7 +405,13 @@ export default function UserManagementPanel() {
                   value={newName}
                   onChange={e => setNewName(e.target.value)}
                   required
-                  placeholder={newRole === 'pembina' ? 'Contoh: Ibu Dra. Siti Aminah, M.Pd' : 'Contoh: Sinta (Petugas OSIS)'}
+                  placeholder={
+                    newRole === 'admin'
+                      ? 'Contoh: Budi (Admin OSIS)'
+                      : newRole === 'pembina'
+                        ? 'Contoh: Ibu Dra. Siti Aminah, M.Pd'
+                        : 'Contoh: Sinta (Petugas OSIS)'
+                  }
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -392,7 +423,13 @@ export default function UserManagementPanel() {
                   value={newUsername}
                   onChange={e => setNewUsername(e.target.value)}
                   required
-                  placeholder={newRole === 'pembina' ? 'Contoh: pembina2' : 'Contoh: petugas3'}
+                  placeholder={
+                    newRole === 'admin'
+                      ? 'Contoh: admin2'
+                      : newRole === 'pembina'
+                        ? 'Contoh: pembina2'
+                        : 'Contoh: petugas3'
+                  }
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -405,7 +442,13 @@ export default function UserManagementPanel() {
                   type="text"
                   value={newDivision}
                   onChange={e => setNewDivision(e.target.value)}
-                  placeholder={newRole === 'pembina' ? 'Contoh: Wakil Kesiswaan / Pembina OSIS' : 'Contoh: Sekbid Akademik'}
+                  placeholder={
+                    newRole === 'admin'
+                      ? 'Contoh: Wakil Ketua OSIS'
+                      : newRole === 'pembina'
+                        ? 'Contoh: Wakil Kesiswaan / Pembina OSIS'
+                        : 'Contoh: Sekbid Akademik'
+                  }
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
