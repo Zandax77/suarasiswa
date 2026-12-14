@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mysql from 'mysql2/promise';
@@ -10,9 +11,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(express.json());
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '10mb' }));
 
-// MySQL Connection Pool Configuration
+// MySQL Connection Pool Configuration (Hostinger hPanel / MySQL)
 const dbConfig = {
   host: process.env.DB_HOST || 'localhost',
   user: process.env.DB_USER || 'root',
@@ -26,7 +28,7 @@ const dbConfig = {
 
 const pool = mysql.createPool(dbConfig);
 
-// Test Database Connection on Startup
+// Test Database Connection on Startup (non-fatal if DB is not yet configured)
 pool.getConnection()
   .then(conn => {
     console.log('[MySQL] Connected to database successfully.');
@@ -37,12 +39,24 @@ pool.getConnection()
   });
 
 // API Routes
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+app.get('/api/health', async (_req, res) => {
+  let dbStatus: 'connected' | 'disconnected' = 'disconnected';
+  try {
+    await pool.query('SELECT 1');
+    dbStatus = 'connected';
+  } catch {
+    dbStatus = 'disconnected';
+  }
+  res.json({
+    status: 'ok',
+    database: dbStatus,
+    environment: process.env.NODE_ENV || 'production',
+    timestamp: new Date().toISOString()
+  });
 });
 
 // Get School Info
-app.get('/api/school', async (req, res) => {
+app.get('/api/school', async (_req, res) => {
   try {
     const [rows]: any = await pool.query('SELECT * FROM school_info LIMIT 1');
     if (rows.length > 0) {
@@ -54,7 +68,7 @@ app.get('/api/school', async (req, res) => {
     } else {
       res.json({
         name: 'SMA Negeri 1 Teladan',
-        address: 'Jl. Pendidikan Raya No. 45',
+        address: 'Jl. Pendidikan Raya No. 45, Kota Pelajar',
         logoUrl: '/assets/aistudio/image_4890f6e1.png'
       });
     }
@@ -68,7 +82,12 @@ app.put('/api/school', async (req, res) => {
   try {
     const { name, address, logoUrl } = req.body;
     await pool.query(
-      'UPDATE school_info SET school_name = ?, address = ?, logo_url = ? WHERE id = 1',
+      `INSERT INTO school_info (id, school_name, address, logo_url)
+       VALUES (1, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         school_name = VALUES(school_name),
+         address = VALUES(address),
+         logo_url = VALUES(logo_url)`,
       [name, address, logoUrl]
     );
     res.json({ success: true, message: 'School info updated' });
@@ -77,12 +96,13 @@ app.put('/api/school', async (req, res) => {
   }
 });
 
-// Serve frontend static files in production
+// Frontend Serving: Vite Dev Middleware vs Production Static Build (dist/)
 const distDir = path.resolve(__dirname, 'dist');
-app.use(express.static(distDir));
+const indexHtmlPath = path.join(distDir, 'index.html');
+const isProduction = process.env.NODE_ENV === 'production';
 
-// In development, integrate Vite middlewares
-if (process.env.NODE_ENV !== 'production') {
+let viteLoaded = false;
+if (!isProduction && fs.existsSync(path.resolve(__dirname, 'src'))) {
   try {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -90,12 +110,35 @@ if (process.env.NODE_ENV !== 'production') {
       appType: 'spa'
     });
     app.use(vite.middlewares);
-  } catch (e) {
-    console.log('Vite middleware not loaded', e);
+    viteLoaded = true;
+  } catch {
+    viteLoaded = false;
   }
-} else {
+}
+
+if (isProduction || !viteLoaded) {
+  app.use(
+    express.static(distDir, {
+      setHeaders: (res, filePath) => {
+        if (
+          filePath.endsWith('sw.js') ||
+          filePath.endsWith('registerSW.js') ||
+          filePath.endsWith('manifest.webmanifest')
+        ) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      }
+    })
+  );
+
   app.get('*', (req, res) => {
-    res.sendFile(path.join(distDir, 'index.html'));
+    if (req.path.startsWith('/api/')) {
+      return res.status(404).json({ error: 'API endpoint not found' });
+    }
+    if (!fs.existsSync(indexHtmlPath)) {
+      return res.status(503).send('Aplikasi belum dibuild. Jalankan npm run build terlebih dahulu.');
+    }
+    return res.sendFile(indexHtmlPath);
   });
 }
 
