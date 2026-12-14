@@ -23,13 +23,14 @@ import {
   Image as ImageIcon,
   Inbox,
   KeyRound,
-  Info
+  Info,
+  Send
 } from 'lucide-react';
 import ChangePasswordModal from './ChangePasswordModal';
 import UserManagementPanel from './UserManagementPanel';
 
 export default function AdminDashboard() {
-  const { aspirations, announcements, poll, updateStatus, deleteAspiration, clearDummyData, session, addAnnouncement, setActiveTab, schoolInfo, updateSchoolInfo } = useApp();
+  const { aspirations, announcements, poll, updateStatus, deleteAspiration, clearDummyData, session, addAnnouncement, sendReportToPembina, setActiveTab, schoolInfo, updateSchoolInfo } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
@@ -58,6 +59,11 @@ export default function AdminDashboard() {
 
   // Change password modal state
   const [changePwOpen, setChangePwOpen] = useState(false);
+
+  // Send report to Pembina modal state
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportTitle, setReportTitle] = useState('');
+  const [reportSummary, setReportSummary] = useState('');
 
   const dummyAspIds = new Set(INITIAL_ASPIRATIONS.map(a => a.id));
   const dummyAnnIds = new Set(INITIAL_ANNOUNCEMENTS.map(a => a.id));
@@ -120,6 +126,16 @@ export default function AdminDashboard() {
       logoUrl: schoolLogo
     });
     setShowSchoolSettings(false);
+  };
+
+  const handleSendReportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = sendReportToPembina(reportTitle, reportSummary);
+    if (res.success) {
+      setReportTitle('');
+      setReportSummary('');
+      setReportModalOpen(false);
+    }
   };
 
   const exportToXLSX = () => {
@@ -209,10 +225,20 @@ export default function AdminDashboard() {
               <Trash2 className="w-4 h-4 shrink-0" /> Hapus Data Dummy
             </button>
             <button
-              onClick={() => setChangePwOpen(true)}
-              className="col-span-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold px-4 py-2.5 rounded-2xl transition-all text-xs flex items-center justify-center gap-2 whitespace-nowrap"
+              onClick={() => {
+                setReportTitle(`Laporan Aspirasi Siswa - ${new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}`);
+                setReportSummary('');
+                setReportModalOpen(true);
+              }}
+              className="bg-emerald-500/90 hover:bg-emerald-600 border border-emerald-400/40 text-white font-bold px-3 sm:px-5 py-2.5 rounded-2xl shadow-lg transition-all text-[11px] sm:text-xs flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap"
             >
-              <KeyRound className="w-4 h-4 shrink-0" /> Ganti Password Akun Saya
+              <Send className="w-4 h-4 shrink-0" /> Lapor ke Pembina
+            </button>
+            <button
+              onClick={() => setChangePwOpen(true)}
+              className="bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold px-3 sm:px-5 py-2.5 rounded-2xl transition-all text-[11px] sm:text-xs flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" /> Ganti Password
             </button>
           </div>
         ) : (
@@ -656,6 +682,88 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Send Report to Pembina */}
+      {reportModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-white/60 animate-scale-in">
+            <div className="bg-gradient-to-r from-emerald-700 to-teal-800 p-6 text-white relative">
+              <button
+                onClick={() => setReportModalOpen(false)}
+                className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 p-2 rounded-full transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-yellow-400 text-emerald-950 flex items-center justify-center">
+                  <Send className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold">Kirim Laporan ke Pembina OSIS</h2>
+                  <p className="text-emerald-100 text-xs">Rekap angka aspirasi otomatis dilampirkan</p>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleSendReportSubmit} className="p-6 space-y-4">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-xs text-emerald-900 grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <p className="font-black text-base">{aspirations.length}</p>
+                  <p className="text-[10px] text-emerald-700">Total Aspirasi</p>
+                </div>
+                <div>
+                  <p className="font-black text-base">{aspirations.filter(a => a.status === 'Diproses' || a.status === 'Ditinjau').length}</p>
+                  <p className="text-[10px] text-emerald-700">Diproses</p>
+                </div>
+                <div>
+                  <p className="font-black text-base">{aspirations.filter(a => a.status === 'Selesai').length}</p>
+                  <p className="text-[10px] text-emerald-700">Selesai</p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Judul Laporan</label>
+                <input
+                  type="text"
+                  value={reportTitle}
+                  onChange={e => setReportTitle(e.target.value)}
+                  required
+                  placeholder="Contoh: Laporan Aspirasi Siswa Bulan Ini"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Ringkasan & Catatan untuk Pembina</label>
+                <textarea
+                  value={reportSummary}
+                  onChange={e => setReportSummary(e.target.value)}
+                  required
+                  rows={4}
+                  placeholder="Tuliskan ringkasan tindak lanjut OSIS atau hal yang perlu arahan Pembina..."
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setReportModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-lg flex items-center gap-1.5"
+                >
+                  <Send className="w-4 h-4" /> Kirim Laporan
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -11,37 +11,79 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
-  RotateCcw
+  RotateCcw,
+  Trash2,
+  AlertTriangle,
+  Pencil
 } from 'lucide-react';
 
 export default function UserManagementPanel() {
-  const { accounts, session, toggleAccountStatus, resetUserPassword, addPetugasAccount } = useApp();
+  const {
+    accounts,
+    session,
+    toggleAccountStatus,
+    resetUserPassword,
+    addStaffAccount,
+    updateAccountProfile,
+    deleteAccount
+  } = useApp();
 
-  // Add Petugas modal state
+  // Add Staff (Petugas / Pembina) modal state
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [newRole, setNewRole] = useState<'petugas' | 'pembina'>('petugas');
   const [newName, setNewName] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newDivision, setNewDivision] = useState('');
   const [newPassword, setNewPassword] = useState('petugas2026');
   const [addError, setAddError] = useState<string | null>(null);
 
+  // Edit Name / Profile modal state (Admin Only)
+  const [editTarget, setEditTarget] = useState<UserAccount | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editDivision, setEditDivision] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+
   // Reset Password modal state
   const [resetTarget, setResetTarget] = useState<UserAccount | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState('');
   const [resetError, setResetError] = useState<string | null>(null);
 
+  // Delete Account modal state
+  const [deleteTarget, setDeleteTarget] = useState<UserAccount | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   if (session.role !== 'admin' && session.role !== 'pembina') {
     return null;
   }
 
-  const handleAddPetugas = (e: React.FormEvent) => {
+  const isAdmin = session.role === 'admin';
+
+  const handleOpenAddModal = () => {
+    setAddError(null);
+    setNewRole('petugas');
+    setNewName('');
+    setNewUsername('');
+    setNewDivision('');
+    setNewPassword('petugas2026');
+    setAddModalOpen(true);
+  };
+
+  const handleRoleSwitch = (role: 'petugas' | 'pembina') => {
+    setNewRole(role);
+    if (newPassword === 'petugas2026' || newPassword === 'guru2026') {
+      setNewPassword(role === 'pembina' ? 'guru2026' : 'petugas2026');
+    }
+  };
+
+  const handleAddAccount = (e: React.FormEvent) => {
     e.preventDefault();
     setAddError(null);
-    const res = addPetugasAccount({
+    const res = addStaffAccount({
       name: newName,
       username: newUsername,
       division: newDivision,
-      password: newPassword
+      password: newPassword,
+      role: isAdmin ? newRole : 'petugas'
     });
     if (!res.success) {
       setAddError(res.message);
@@ -52,6 +94,28 @@ export default function UserManagementPanel() {
     setNewDivision('');
     setNewPassword('petugas2026');
     setAddModalOpen(false);
+  };
+
+  const handleOpenEdit = (acc: UserAccount) => {
+    setEditTarget(acc);
+    setEditName(acc.name);
+    setEditDivision(acc.division || '');
+    setEditError(null);
+  };
+
+  const handleConfirmEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setEditError(null);
+    const res = updateAccountProfile(editTarget.id, {
+      name: editName,
+      division: editDivision
+    });
+    if (!res.success) {
+      setEditError(res.message);
+      return;
+    }
+    setEditTarget(null);
   };
 
   const handleOpenReset = (acc: UserAccount) => {
@@ -75,6 +139,17 @@ export default function UserManagementPanel() {
     setResetPasswordValue('');
   };
 
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    const res = deleteAccount(deleteTarget.id);
+    if (!res.success) {
+      setDeleteError(res.message);
+      return;
+    }
+    setDeleteTarget(null);
+  };
+
   const roleBadge = (role: UserAccount['role']) => {
     if (role === 'admin') return 'bg-blue-100 text-blue-800 border-blue-200';
     if (role === 'pembina') return 'bg-emerald-100 text-emerald-800 border-emerald-200';
@@ -87,6 +162,12 @@ export default function UserManagementPanel() {
     return 'Petugas OSIS';
   };
 
+  const roleAccessDesc = (role: UserAccount['role']) => {
+    if (role === 'admin') return 'Akses penuh seluruh sistem & manajemen akun';
+    if (role === 'pembina') return 'Monitoring kinerja & menerima laporan OSIS';
+    return 'Akses terbatas: kelola status & tanggapan aspirasi';
+  };
+
   return (
     <div className="bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden p-6 sm:p-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
@@ -95,21 +176,20 @@ export default function UserManagementPanel() {
             <Users className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-lg sm:text-xl font-black text-slate-900">Manajemen Akun & Reset Password</h2>
+            <h2 className="text-lg sm:text-xl font-black text-slate-900">Manajemen Akun & Akses Pengguna</h2>
             <p className="text-xs text-slate-500">
-              Nonaktifkan/aktifkan akun petugas OSIS dan reset password pengguna apabila lupa.
+              {isAdmin
+                ? 'Ubah nama akun, tambah akun Petugas OSIS (akses terbatas) atau Pembina OSIS (monitoring & laporan), reset password, nonaktifkan, atau hapus akun.'
+                : 'Nonaktifkan/aktifkan akun petugas OSIS dan reset password pengguna apabila lupa.'}
             </p>
           </div>
         </div>
 
         <button
-          onClick={() => {
-            setAddError(null);
-            setAddModalOpen(true);
-          }}
+          onClick={handleOpenAddModal}
           className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2.5 rounded-2xl text-xs shadow-md flex items-center justify-center gap-2 shrink-0 transition-all"
         >
-          <UserPlus className="w-4 h-4" /> Tambah Petugas OSIS
+          <UserPlus className="w-4 h-4" /> {isAdmin ? 'Tambah Akun Baru' : 'Tambah Petugas OSIS'}
         </button>
       </div>
 
@@ -119,7 +199,7 @@ export default function UserManagementPanel() {
           const isPetugas = acc.role === 'petugas';
           const canReset =
             session.role === 'pembina' ||
-            (session.role === 'admin' && acc.role !== 'pembina');
+            (isAdmin && acc.role !== 'pembina');
 
           return (
             <div
@@ -143,6 +223,7 @@ export default function UserManagementPanel() {
                   <p className="text-xs text-slate-500 font-mono">
                     @{acc.username} • {acc.division || 'Pengurus'}
                   </p>
+                  <p className="text-[11px] text-slate-400">{roleAccessDesc(acc.role)}</p>
                 </div>
 
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
@@ -162,6 +243,17 @@ export default function UserManagementPanel() {
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-200/70">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(acc)}
+                    className="bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-all"
+                    title="Ubah nama dan jabatan"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Ubah Nama
+                  </button>
+                )}
+
                 {canReset && (
                   <button
                     type="button"
@@ -178,7 +270,7 @@ export default function UserManagementPanel() {
                     onClick={() => toggleAccountStatus(acc.id)}
                     className={`font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-all ${
                       acc.isActive
-                        ? 'bg-red-50 hover:bg-red-600 hover:text-white text-red-600 border border-red-200'
+                        ? 'bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 border border-amber-200'
                         : 'bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 border border-emerald-200'
                     }`}
                   >
@@ -193,13 +285,27 @@ export default function UserManagementPanel() {
                     )}
                   </button>
                 )}
+
+                {isAdmin && !isSelf && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(acc);
+                    }}
+                    className="bg-red-50 hover:bg-red-600 hover:text-white text-red-600 border border-red-200 font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 transition-all"
+                    title="Hapus data akun"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Hapus Akun
+                  </button>
+                )}
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Modal: Add Petugas OSIS */}
+      {/* Modal: Add Staff Account (Petugas / Pembina) */}
       {addModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-white/60 animate-scale-in">
@@ -215,17 +321,55 @@ export default function UserManagementPanel() {
                   <UserPlus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold">Tambah Petugas OSIS</h3>
-                  <p className="text-blue-100 text-xs">Akun akses terbatas khusus pengelolaan aspirasi</p>
+                  <h3 className="text-lg font-bold">
+                    {isAdmin ? 'Tambah Akun Pengurus / Pembina' : 'Tambah Petugas OSIS'}
+                  </h3>
+                  <p className="text-blue-100 text-xs">
+                    {newRole === 'pembina'
+                      ? 'Akun Pembina untuk monitoring & menerima laporan resmi'
+                      : 'Akun Petugas OSIS akses terbatas khusus pengelolaan aspirasi'}
+                  </p>
                 </div>
               </div>
             </div>
 
-            <form onSubmit={handleAddPetugas} className="p-6 space-y-4">
+            <form onSubmit={handleAddAccount} className="p-6 space-y-4">
               {addError && (
                 <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-2xl text-xs font-semibold flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{addError}</span>
+                </div>
+              )}
+
+              {isAdmin && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase mb-1.5">Peran Akun</label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleRoleSwitch('petugas')}
+                      className={`p-3 rounded-2xl border text-left transition-all ${
+                        newRole === 'petugas'
+                          ? 'bg-amber-50 border-amber-400 text-amber-950 ring-2 ring-amber-400/30'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <p className="text-xs font-bold">Petugas OSIS</p>
+                      <p className="text-[10px] opacity-80 mt-0.5">Akses terbatas kelola aspirasi</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRoleSwitch('pembina')}
+                      className={`p-3 rounded-2xl border text-left transition-all ${
+                        newRole === 'pembina'
+                          ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/30'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <p className="text-xs font-bold">Pembina OSIS</p>
+                      <p className="text-[10px] opacity-80 mt-0.5">Monitoring & terima laporan</p>
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -236,7 +380,7 @@ export default function UserManagementPanel() {
                   value={newName}
                   onChange={e => setNewName(e.target.value)}
                   required
-                  placeholder="Contoh: Sinta (Petugas OSIS)"
+                  placeholder={newRole === 'pembina' ? 'Contoh: Ibu Dra. Siti Aminah, M.Pd' : 'Contoh: Sinta (Petugas OSIS)'}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -248,18 +392,20 @@ export default function UserManagementPanel() {
                   value={newUsername}
                   onChange={e => setNewUsername(e.target.value)}
                   required
-                  placeholder="Contoh: petugas3"
+                  placeholder={newRole === 'pembina' ? 'Contoh: pembina2' : 'Contoh: petugas3'}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Sekbid / Divisi</label>
+                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                  {newRole === 'pembina' ? 'Jabatan / Bidang' : 'Sekbid / Divisi'}
+                </label>
                 <input
                   type="text"
                   value={newDivision}
                   onChange={e => setNewDivision(e.target.value)}
-                  placeholder="Contoh: Sekbid Akademik"
+                  placeholder={newRole === 'pembina' ? 'Contoh: Wakil Kesiswaan / Pembina OSIS' : 'Contoh: Sekbid Akademik'}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -289,6 +435,79 @@ export default function UserManagementPanel() {
                   className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-lg flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" /> Buat Akun
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Account Name & Division (Admin Only) */}
+      {editTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-white/60 animate-scale-in">
+            <div className="bg-gradient-to-r from-indigo-700 to-blue-800 p-6 text-white relative">
+              <button
+                onClick={() => setEditTarget(null)}
+                className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 p-2 rounded-full transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-yellow-400 text-blue-950 flex items-center justify-center">
+                  <Pencil className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold">Ubah Nama Akun</h3>
+                  <p className="text-blue-100 text-xs">@{editTarget.username} • {roleLabel(editTarget.role)}</p>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmEdit} className="p-6 space-y-4">
+              {editError && (
+                <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-2xl text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{editError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Nama Tampilan Baru</label>
+                <input
+                  type="text"
+                  value={editName}
+                  onChange={e => setEditName(e.target.value)}
+                  required
+                  placeholder="Masukkan nama lengkap baru"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Jabatan / Divisi</label>
+                <input
+                  type="text"
+                  value={editDivision}
+                  onChange={e => setEditDivision(e.target.value)}
+                  placeholder="Contoh: Ketua OSIS / Sekbid Humas"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEditTarget(null)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-lg flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-4 h-4" /> Simpan Nama
                 </button>
               </div>
             </form>
@@ -373,6 +592,76 @@ export default function UserManagementPanel() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Delete Account Confirmation (Admin Only) */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-white/60 animate-scale-in">
+            <div className="bg-gradient-to-r from-red-600 to-rose-700 p-6 text-white relative">
+              <button
+                onClick={() => setDeleteTarget(null)}
+                className="absolute top-4 right-4 text-white/80 hover:text-white bg-white/10 hover:bg-white/20 p-2 rounded-full transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-yellow-200" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold">Hapus Data Akun</h3>
+                  <p className="text-red-100 text-xs">Tindakan ini bersifat permanen</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {deleteError && (
+                <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-2xl text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{deleteError}</span>
+                </div>
+              )}
+
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Anda yakin ingin menghapus data akun berikut dari sistem? Akun yang dihapus tidak akan dapat digunakan untuk login lagi.
+              </p>
+
+              <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Nama:</span>
+                  <span className="font-bold text-slate-900">{deleteTarget.name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Username:</span>
+                  <span className="font-mono font-bold text-slate-800">@{deleteTarget.username}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Peran:</span>
+                  <span className="font-bold text-slate-800">{roleLabel(deleteTarget.role)}</span>
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-lg shadow-red-600/25 flex items-center gap-1.5 transition-all"
+                >
+                  <Trash2 className="w-4 h-4" /> Hapus Permanen
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

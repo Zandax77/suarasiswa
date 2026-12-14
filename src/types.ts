@@ -106,3 +106,16 @@ export interface UserSession {
   name?: string;
   division?: string;
 }
+
+export interface ReportToPembina {
+  id: string;
+  title: string;
+  summary: string;
+  sentBy: string;
+  sentAt: string;
+  totalAspirations: number;
+  completedCount: number;
+  inProgressCount: number;
+  pendingCount: number;
+  isRead: boolean;
+}

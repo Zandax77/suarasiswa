@@ -1,4 +1,4 @@
-import { Aspiration, Poll, Announcement, UserAccount } from './types';
+import { Aspiration, Poll, Announcement, UserAccount, ReportToPembina } from './types';
 
 export const INITIAL_ASPIRATIONS: Aspiration[] = [
   {
@@ -228,5 +228,21 @@ export const INITIAL_ACCOUNTS: UserAccount[] = [
     division: 'Sekbid Sarpras & Lingkungan',
     isActive: true,
     createdAt: '2026-01-16T09:00:00Z'
+  }
+];
+
+export const INITIAL_REPORTS: ReportToPembina[] = [
+  {
+    id: 'RPT-2026-001',
+    title: 'Laporan Rekapitulasi Aspirasi Siswa Bulan Maret 2026',
+    summary:
+      'Berikut kami sampaikan rekapitulasi aspirasi siswa yang telah ditindaklanjuti oleh Pengurus dan Petugas OSIS. Mayoritas usulan berfokus pada perbaikan fasilitas kelas dan dukungan kegiatan ekstrakurikuler.',
+    sentBy: 'Rivaldi (Admin OSIS)',
+    sentAt: '2026-03-06T10:30:00Z',
+    totalAspirations: 6,
+    completedCount: 1,
+    inProgressCount: 3,
+    pendingCount: 2,
+    isRead: false
   }
 ];

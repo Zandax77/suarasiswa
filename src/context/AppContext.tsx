@@ -8,9 +8,10 @@ import {
   UserSession,
   SchoolInfo,
   StaffRole,
-  UserAccount
+  UserAccount,
+  ReportToPembina
 } from '../types';
-import { INITIAL_ASPIRATIONS, INITIAL_POLL, INITIAL_ANNOUNCEMENTS, INITIAL_ACCOUNTS } from '../mockData';
+import { INITIAL_ASPIRATIONS, INITIAL_POLL, INITIAL_ANNOUNCEMENTS, INITIAL_ACCOUNTS, INITIAL_REPORTS } from '../mockData';
 import { playSuccessLoginSound, playPostAspirationSound } from '../utils/soundEffects';
 
 interface AppContextType {
@@ -18,6 +19,7 @@ interface AppContextType {
   poll: Poll;
   announcements: Announcement[];
   accounts: UserAccount[];
+  reports: ReportToPembina[];
   session: UserSession;
   schoolInfo: SchoolInfo;
   activeTab: string;
@@ -33,6 +35,11 @@ interface AppContextType {
   toggleAccountStatus: (userId: string) => void;
   resetUserPassword: (userId: string, newPassword: string) => { success: boolean; message: string };
   addPetugasAccount: (data: { username: string; name: string; division: string; password: string }) => { success: boolean; message: string };
+  addStaffAccount: (data: { username: string; name: string; division: string; password: string; role: 'petugas' | 'pembina' }) => { success: boolean; message: string };
+  updateAccountProfile: (userId: string, data: { name: string; division?: string }) => { success: boolean; message: string };
+  deleteAccount: (userId: string) => { success: boolean; message: string };
+  sendReportToPembina: (title: string, summary: string) => { success: boolean; message: string };
+  markReportAsRead: (reportId: string) => void;
   updateSchoolInfo: (info: SchoolInfo) => void;
   addAspiration: (data: {
     title: string;
@@ -91,6 +98,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return INITIAL_ACCOUNTS;
   });
 
+  const [reports, setReports] = useState<ReportToPembina[]>(() => {
+    const saved = localStorage.getItem('suara_siswa_reports');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (e) { console.error(e); }
+    }
+    return INITIAL_REPORTS;
+  });
+
   const [schoolInfo, setSchoolInfo] = useState<SchoolInfo>(() => {
     const defaultLogo = '/assets/aistudio/image_4890f6e1.png';
     const saved = localStorage.getItem('suara_siswa_school_info');
@@ -139,6 +157,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [accounts]);
 
   useEffect(() => {
+    localStorage.setItem('suara_siswa_reports', JSON.stringify(reports));
+  }, [reports]);
+
+  useEffect(() => {
     localStorage.setItem('suara_siswa_school_info', JSON.stringify(schoolInfo));
   }, [schoolInfo]);
 
@@ -152,7 +174,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const matched = accounts.find(
         acc => acc.username.toLowerCase() === session.username?.toLowerCase() && acc.role === session.role
       );
-      if (matched && !matched.isActive) {
+      if (!matched || !matched.isActive) {
         setSession({ role: 'public' });
         setActiveTab('home');
       }
@@ -275,9 +297,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { success: true, message: 'Password berhasil direset.' };
   };
 
-  const addPetugasAccount = (data: { username: string; name: string; division: string; password: string }) => {
+  const addStaffAccount = (data: {
+    username: string;
+    name: string;
+    division: string;
+    password: string;
+    role: 'petugas' | 'pembina';
+  }) => {
     if (session.role !== 'admin' && session.role !== 'pembina') {
       return { success: false, message: 'Anda tidak memiliki izin.' };
+    }
+    if (data.role === 'pembina' && session.role !== 'admin') {
+      return { success: false, message: 'Hanya Admin OSIS yang dapat menambahkan akun Pembina.' };
     }
     const cleanUsername = data.username.trim().toLowerCase();
     if (!cleanUsername || !data.name.trim()) {
@@ -290,20 +321,130 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { success: false, message: 'Username sudah digunakan.' };
     }
 
+    const prefix = data.role === 'pembina' ? 'usr-pembina' : 'usr-petugas';
+    const defaultDiv = data.role === 'pembina' ? 'Pembina OSIS' : 'Sekbid OSIS';
+
     const newAccount: UserAccount = {
-      id: `usr-petugas-${Date.now()}`,
+      id: `${prefix}-${Date.now()}`,
       username: cleanUsername,
       password: data.password,
       name: data.name.trim(),
-      role: 'petugas',
-      division: data.division.trim() || 'Sekbid OSIS',
+      role: data.role,
+      division: data.division.trim() || defaultDiv,
       isActive: true,
       createdAt: new Date().toISOString()
     };
 
     setAccounts(prev => [...prev, newAccount]);
-    showToast(`Akun petugas ${newAccount.name} berhasil ditambahkan!`);
-    return { success: true, message: 'Akun petugas berhasil ditambahkan.' };
+    const roleLabel = data.role === 'pembina' ? 'Pembina OSIS' : 'Petugas OSIS';
+    showToast(`Akun ${roleLabel} (${newAccount.name}) berhasil ditambahkan!`);
+    return { success: true, message: `Akun ${roleLabel} berhasil ditambahkan.` };
+  };
+
+  const addPetugasAccount = (data: { username: string; name: string; division: string; password: string }) => {
+    return addStaffAccount({ ...data, role: 'petugas' });
+  };
+
+  const updateAccountProfile = (userId: string, data: { name: string; division?: string }) => {
+    if (session.role !== 'admin') {
+      return { success: false, message: 'Hanya Admin OSIS yang dapat mengubah nama akun.' };
+    }
+    const trimmedName = data.name.trim();
+    if (!trimmedName) {
+      return { success: false, message: 'Nama lengkap tidak boleh kosong.' };
+    }
+    const target = accounts.find(acc => acc.id === userId);
+    if (!target) {
+      return { success: false, message: 'Akun tidak ditemukan.' };
+    }
+
+    const updatedDivision = data.division !== undefined ? data.division.trim() : target.division;
+
+    setAccounts(prev =>
+      prev.map(acc =>
+        acc.id === userId
+          ? { ...acc, name: trimmedName, division: updatedDivision }
+          : acc
+      )
+    );
+
+    // Sinkronkan sesi aktif jika Admin mengubah namanya sendiri
+    if (
+      target.id === session.id ||
+      target.username.toLowerCase() === session.username?.toLowerCase()
+    ) {
+      setSession(prev => ({
+        ...prev,
+        name: trimmedName,
+        division: updatedDivision
+      }));
+    }
+
+    showToast(`Nama akun berhasil diubah menjadi ${trimmedName}!`);
+    return { success: true, message: 'Data akun berhasil diperbarui.' };
+  };
+
+  const deleteAccount = (userId: string) => {
+    if (session.role !== 'admin') {
+      return { success: false, message: 'Hanya Admin OSIS yang dapat menghapus akun.' };
+    }
+    const target = accounts.find(acc => acc.id === userId);
+    if (!target) {
+      return { success: false, message: 'Akun tidak ditemukan.' };
+    }
+    if (
+      target.id === session.id ||
+      target.username.toLowerCase() === session.username?.toLowerCase()
+    ) {
+      return { success: false, message: 'Anda tidak dapat menghapus akun yang sedang Anda gunakan.' };
+    }
+    if (target.role === 'admin' && accounts.filter(a => a.role === 'admin').length <= 1) {
+      return { success: false, message: 'Minimal harus tersisa satu akun Admin OSIS.' };
+    }
+
+    setAccounts(prev => prev.filter(acc => acc.id !== userId));
+    showToast(`Data akun ${target.name} (@${target.username}) telah dihapus.`);
+    return { success: true, message: 'Akun berhasil dihapus.' };
+  };
+
+  const sendReportToPembina = (title: string, summary: string) => {
+    if (session.role !== 'admin') {
+      return { success: false, message: 'Hanya Admin OSIS yang dapat mengirim laporan resmi ke Pembina.' };
+    }
+    if (!title.trim() || !summary.trim()) {
+      return { success: false, message: 'Judul dan ringkasan laporan wajib diisi.' };
+    }
+
+    const totalAspirations = aspirations.length;
+    const completedCount = aspirations.filter(a => a.status === 'Selesai').length;
+    const inProgressCount = aspirations.filter(a => a.status === 'Diproses' || a.status === 'Ditinjau').length;
+    const pendingCount = aspirations.filter(a => a.status === 'Menunggu').length;
+
+    const newReport: ReportToPembina = {
+      id: `RPT-${new Date().getFullYear()}-${String(reports.length + 1).padStart(3, '0')}`,
+      title: title.trim(),
+      summary: summary.trim(),
+      sentBy: session.name || 'Admin OSIS',
+      sentAt: new Date().toISOString(),
+      totalAspirations,
+      completedCount,
+      inProgressCount,
+      pendingCount,
+      isRead: false
+    };
+
+    setReports(prev => [newReport, ...prev]);
+    playSuccessLoginSound();
+    showToast('Laporan berhasil dikirim ke dashboard Pembina OSIS!');
+    return { success: true, message: 'Laporan berhasil dikirim.' };
+  };
+
+  const markReportAsRead = (reportId: string) => {
+    if (session.role !== 'pembina') return;
+    setReports(prev =>
+      prev.map(rpt => (rpt.id === reportId ? { ...rpt, isRead: true } : rpt))
+    );
+    showToast('Laporan ditandai telah diterima & dibaca.');
   };
 
   const updateSchoolInfo = (info: SchoolInfo) => {
@@ -454,13 +595,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const dummyAspIds = new Set(INITIAL_ASPIRATIONS.map(a => a.id));
     const dummyAnnIds = new Set(INITIAL_ANNOUNCEMENTS.map(a => a.id));
+    const dummyRptIds = new Set(INITIAL_REPORTS.map(r => r.id));
 
     if (wipeAll) {
       setAspirations([]);
       setAnnouncements([]);
+      setReports([]);
     } else {
       setAspirations(prev => prev.filter(item => !dummyAspIds.has(item.id)));
       setAnnouncements(prev => prev.filter(item => !dummyAnnIds.has(item.id)));
+      setReports(prev => prev.filter(item => !dummyRptIds.has(item.id)));
     }
 
     setPoll(prev => ({
@@ -514,6 +658,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         poll,
         announcements,
         accounts,
+        reports,
         session,
         schoolInfo,
         activeTab,
@@ -527,6 +672,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         toggleAccountStatus,
         resetUserPassword,
         addPetugasAccount,
+        addStaffAccount,
+        updateAccountProfile,
+        deleteAccount,
+        sendReportToPembina,
+        markReportAsRead,
         updateSchoolInfo,
         addAspiration,
         voteAspiration,

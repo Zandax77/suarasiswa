@@ -114,3 +114,17 @@ INSERT INTO `users` (`id`, `username`, `password_hash`, `name`, `role`, `divisio
 ('USR-PETUGAS-2', 'petugas2', 'petugas2026', 'Dika Pratama (Petugas OSIS)', 'petugas', 'Sekbid Sarana & Prasarana', 1)
 ON DUPLICATE KEY UPDATE `name`=VALUES(`name`);
 
+-- 9. Reports to Pembina Table
+CREATE TABLE IF NOT EXISTS `reports_to_pembina` (
+  `id` VARCHAR(50) PRIMARY KEY,
+  `title` VARCHAR(255) NOT NULL,
+  `summary` TEXT NOT NULL,
+  `sent_by` VARCHAR(150) NOT NULL,
+  `sent_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `total_aspirations` INT NOT NULL DEFAULT 0,
+  `completed_count` INT NOT NULL DEFAULT 0,
+  `in_progress_count` INT NOT NULL DEFAULT 0,
+  `pending_count` INT NOT NULL DEFAULT 0,
+  `is_read` TINYINT(1) NOT NULL DEFAULT 0
+) ENGINE=InnoDB;
+
